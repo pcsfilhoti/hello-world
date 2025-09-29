@@ -1,0 +1,113 @@
+# 1. ConfigMap (Opcional - para configuração personalizada do NGINX)
+# Se você não precisar de uma configuração personalizada, você pode remover esta seção.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  labels:
+    app: nginx
+data:
+  # O conteúdo deste arquivo será montado em /etc/nginx/nginx.conf
+  nginx.conf: |
+    user  nginx;
+    worker_processes  auto;
+
+    error_log  /var/log/nginx/error.log notice;
+    pid        /var/run/nginx.pid;
+
+    events {
+        worker_connections  1024;
+    }
+
+    http {
+        include       /etc/nginx/mime.types;
+        default_type  application/octet-stream;
+
+        log_format  main  '$remote_addr - $remote_user [$time_local] "$request" '
+                          '$status $body_bytes_sent "$http_referer" '
+                          '"$http_user_agent" "$http_x_forwarded_for"';
+
+        access_log  /var/log/nginx/access.log  main;
+
+        sendfile        on;
+        keepalive_timeout  65;
+
+        server {
+            listen 80;
+            server_name  localhost;
+
+            location / {
+                root   /usr/share/nginx/html;
+                index  index.html index.htm;
+                # Exemplo de conteúdo customizado
+                # return 200 'Hello from Kubernetes NGINX!\n'; 
+            }
+
+            error_page   500 502 503 504  /50x.html;
+            location = /50x.html {
+                root   /usr/share/nginx/html;
+            }
+        }
+    }
+
+---
+# 2. Deployment
+# Define como o NGINX será executado (imagem, réplicas, etc.)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+  labels:
+    app: nginx
+spec:
+  replicas: 3 # Número de cópias (pods) do NGINX que você quer rodando
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:latest # A imagem oficial do NGINX
+        ports:
+        - containerPort: 80 # A porta que o container NGINX está escutando
+        resources:
+          limits: # Limites de recursos (opcional, mas recomendado)
+            memory: "128Mi"
+            cpu: "500m"
+        
+        # Monta o ConfigMap como um arquivo de configuração
+        volumeMounts:
+        - name: config-volume
+          mountPath: /etc/nginx/nginx.conf
+          subPath: nginx.conf # Monta apenas a chave 'nginx.conf' do ConfigMap
+
+      volumes:
+      - name: config-volume
+        configMap:
+          name: nginx-config # Referencia o ConfigMap criado acima
+
+---
+# 3. Service
+# Expõe o Deployment para que possa ser acessado
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-service
+  labels:
+    app: nginx
+spec:
+  # O tipo de Service (LoadBalancer para ambientes cloud, NodePort para testar em um cluster local)
+  type: LoadBalancer 
+  # type: NodePort # Use NodePort se estiver testando localmente (ex: Minikube)
+  
+  ports:
+  - port: 80 # A porta do Service (o que o usuário acessa)
+    targetPort: 80 # A porta do Container (80 do NGINX)
+    # nodePort: 30080 # Opcional, apenas se 'type: NodePort' for usado
+  
+  selector:
+    app: nginx # Faz com que o Service direcione o tráfego para os Pods com a label 'app: nginx'
