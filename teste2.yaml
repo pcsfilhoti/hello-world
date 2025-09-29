@@ -1,0 +1,48 @@
+# 1. Deployment
+# Define como o seu aplicativo será executado (imagem, réplicas, etc.)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-deployment
+  labels:
+    app: demo-app
+spec:
+  replicas: 2 # Duas cópias do aplicativo para redundância
+  selector:
+    matchLabels:
+      app: demo-app
+  template:
+    metadata:
+      labels:
+        app: demo-app
+    spec:
+      containers:
+      - name: echoserver
+        image: k8s.gcr.io/echoserver:1.10 # Uma imagem simples de demonstração
+        ports:
+        - containerPort: 8080 # A porta padrão que o echoserver escuta
+        resources:
+          limits:
+            memory: "64Mi"
+            cpu: "250m"
+
+---
+# 2. Service
+# Expõe o Deployment para que possa ser acessado externamente
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-service
+  labels:
+    app: demo-app
+spec:
+  # LoadBalancer é ideal para ambientes Cloud (GCP, AWS, Azure), pois cria um IP externo.
+  # Se você estiver em um ambiente local (Minikube/Docker Desktop), você pode mudar para NodePort.
+  type: LoadBalancer
+  
+  ports:
+  - port: 80 # A porta do Service (o que o usuário acessa)
+    targetPort: 8080 # A porta do Container (8080 do echoserver)
+  
+  selector:
+    app: demo-app # Faz com que o Service direcione o tráfego para os Pods com a label 'app: demo-app'
