@@ -1,4 +1,4 @@
-# 1. Deployment
+# 1. Deployment com fix
 # Define como o seu aplicativo será executado (imagem, réplicas, etc.)
 apiVersion: apps/v1
 kind: Deployment
